@@ -148,7 +148,7 @@ def pict_cross(d, x, y, s):
 
 
 STORIES = [
-    ("SPAIN", "Spain votes in snap election", RED, pict_ballot,
+    ("SPAIN", "Spain's snap vote", RED, pict_ballot,
      "Polls put the right ahead: PP ~32%, PSOE ~31%, Vox ~17%. "
      "A PP-Vox majority would end Sanchez's eight years in office."),
     ("UKRAINE", "US envoys meet Putin", NAVY, pict_kremlin,
@@ -163,7 +163,7 @@ STORIES = [
     ("ECONOMY", "Record $13.1bn Black Friday", GREEN, pict_bag,
      "US online sales hit a record, up 11% on last year, "
      "as shoppers hunt deals; France slips into technical recession."),
-    ("GAZA", "Two MSF workers killed", TEAL, pict_cross,
+    ("GAZA", "MSF staff killed", TEAL, pict_cross,
      "Israeli strikes in Gaza kill two Doctors Without Borders staff; "
      "the UN aid chief condemns the attack."),
 ]
