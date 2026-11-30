@@ -1,49 +1,50 @@
-"""news-image-20261129 — drawing source, dijalankan lokal saja.
+#!/usr/bin/env python3
+"""Draw the v2 front page for make.fun news-image-20261129.
 
-This file is the drawing source for the entry image: it renders the
-newspaper front page with PIL (Pillow, no network, no randomness) and
-is run LOCALLY ONLY, never on the grader — the grader has no Pillow
-installed. The rendered entry.png is committed to the repo, and
-main.py (stdlib-only) copies it to the output directory at run time.
+Renders one 1024x1024 PNG newspaper front page summing up the world news
+of Sunday 29 November 2026. Run locally only (needs Pillow + DejaVu);
+the graded entry point is main.py, which only copies entry.png.
 
-Draws a newspaper front page: masthead with the date, six verified
-stories of Sunday 29 November 2026 in a 2x3 grid with flat pictograms,
-and a ticker of further stories. Writes $MAKEFUN_OUTPUT_DIR/entry.png
-(1024x1024 PNG). Deterministic: two runs, same bytes.
+Layout: masthead with the date in large type, a 2x3 grid of story cards
+(each with a small flat icon, a headline and a two-to-three-line summary),
+a dark ticker strip with six more stories, and a sources footer.
+Deterministic: fixed fonts, fixed geometry, no clock, no randomness.
 """
 
-import math
 import os
-
 from PIL import Image, ImageDraw, ImageFont
 
 W, H = 1024, 1024
-PAPER = (247, 242, 230)
-CARD = (255, 253, 246)
-INK = (25, 25, 25)
-GREY = (90, 86, 76)
-NAVY = (31, 58, 95)
-RED = (160, 31, 38)
-GOLD = (178, 134, 42)
-GREEN = (46, 107, 52)
-MAROON = (96, 42, 42)
-AMBER = (138, 90, 24)
-TEAL = (24, 96, 96)
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "entry.png")
 
-DJVU_SERIF = "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"
-DJVU_SERIF_REG = "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf"
-DJVU_SANS = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
-DJVU_SANS_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+PAPER = (247, 242, 231)
+CARD = (255, 255, 255)
+INK = (26, 26, 26)
+RED = (185, 28, 28)
+BLUE = (29, 78, 216)
+GOLD = (176, 141, 45)
+GRAY = (107, 114, 128)
+LINE = (214, 208, 192)
+DARK = (24, 24, 24)
 
+FONT_DIR = "/usr/share/fonts/truetype/dejavu"
+def font(name, size):
+    return ImageFont.truetype(os.path.join(FONT_DIR, name), size)
 
-def font(path, size):
-    return ImageFont.truetype(path, size)
-
+F_TAG = font("DejaVuSans-Bold.ttf", 15)
+F_HEAD = font("DejaVuSans-Bold.ttf", 30)
+F_SUB = font("DejaVuSans.ttf", 17)
+F_TICK = font("DejaVuSans.ttf", 16)
+F_FOOT = font("DejaVuSans.ttf", 13)
+F_MAST_SMALL = font("DejaVuSans-Bold.ttf", 19)
+F_MAST_DATE = font("DejaVuSans-Bold.ttf", 74)
+F_MAST_SUB = font("DejaVuSans.ttf", 18)
 
 def wrap(draw, text, fnt, max_w):
+    """Greedy word wrap; returns a list of lines that fit max_w."""
     lines, cur = [], ""
-    for word in text.split():
-        trial = (cur + " " + word).strip()
+    for word in text.split(" "):
+        trial = word if not cur else cur + " " + word
         if draw.textlength(trial, font=fnt) <= max_w:
             cur = trial
         else:
@@ -54,194 +55,177 @@ def wrap(draw, text, fnt, max_w):
         lines.append(cur)
     return lines
 
+def draw_ballot(d, x, y, s, accent):
+    # Ballot box: body, slot, paper slip with a check, small flag bar.
+    d.rounded_rectangle([x, y + s * 0.28, x + s, y + s], radius=6,
+                        fill=(255, 255, 255), outline=INK, width=3)
+    d.rectangle([x + s * 0.2, y + s * 0.28, x + s * 0.8, y + s * 0.36], fill=INK)
+    d.polygon([(x + s * 0.32, y + s * 0.30), (x + s * 0.52, y - s * 0.12),
+               (x + s * 0.68, y - s * 0.02), (x + s * 0.48, y + s * 0.30)],
+              fill=(255, 255, 255), outline=INK)
+    d.line([(x + s * 0.50, y + s * 0.02), (x + s * 0.56, y + s * 0.12),
+            (x + s * 0.66, y - s * 0.06)], fill=RED, width=4)
+    d.rectangle([x, y + s * 0.62, x + s, y + s * 0.78], fill=accent)
 
-def fit_lines(draw, text, fnt_path, sizes, max_w, max_lines):
-    for size in sizes:
-        fnt = font(fnt_path, size)
-        lines = wrap(draw, text, fnt, max_w)
-        if len(lines) <= max_lines:
-            return fnt, lines
-    fnt = font(fnt_path, sizes[-1])
-    return fnt, wrap(draw, text, fnt, max_w)[:max_lines]
+def draw_bubbles(d, x, y, s):
+    # Two overlapping speech bubbles: a negotiation / talks icon.
+    d.rounded_rectangle([x, y, x + s * 0.62, y + s * 0.55], radius=8,
+                        fill=BLUE, outline=INK, width=3)
+    d.polygon([(x + s * 0.12, y + s * 0.55), (x + s * 0.05, y + s * 0.78),
+               (x + s * 0.30, y + s * 0.55)], fill=BLUE, outline=INK)
+    d.rounded_rectangle([x + s * 0.38, y + s * 0.30, x + s, y + s * 0.85],
+                        radius=8, fill=(255, 255, 255), outline=INK, width=3)
+    d.polygon([(x + s * 0.72, y + s * 0.85), (x + s * 0.82, y + s * 1.05),
+               (x + s * 0.58, y + s * 0.85)], fill=(255, 255, 255), outline=INK)
+    d.line([(x + s * 0.10, y + s * 0.18), (x + s * 0.52, y + s * 0.18)],
+           fill=(255, 255, 255), width=3)
+    d.line([(x + s * 0.10, y + s * 0.34), (x + s * 0.52, y + s * 0.34)],
+           fill=(255, 255, 255), width=3)
+    d.line([(x + s * 0.48, y + s * 0.48), (x + s * 0.90, y + s * 0.48)],
+           fill=INK, width=3)
+    d.line([(x + s * 0.48, y + s * 0.64), (x + s * 0.90, y + s * 0.64)],
+           fill=INK, width=3)
 
+def draw_rings(d, x, y, s):
+    # Two interlocked wedding rings.
+    d.ellipse([x, y + s * 0.10, x + s * 0.58, y + s * 0.68],
+              outline=GOLD, width=7)
+    d.ellipse([x + s * 0.42, y + s * 0.28, x + s, y + s * 0.86],
+              outline=GOLD, width=7)
 
-def starburst(draw, cx, cy, r_out, r_in, points, fill):
-    pts = []
-    for i in range(points * 2):
-        r = r_out if i % 2 == 0 else r_in
-        a = math.pi * i / points - math.pi / 2
-        pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
-    draw.polygon(pts, fill=fill)
+def draw_bars(d, x, y, s):
+    # Rising bars: an election-gains chart.
+    d.line([(x, y + s * 0.92), (x + s, y + s * 0.92)], fill=INK, width=3)
+    d.line([(x, y + s * 0.92), (x, y)], fill=INK, width=3)
+    heights = [0.34, 0.58, 0.86]
+    colors = [(150, 150, 150), (29, 78, 216), (185, 28, 28)]
+    bw = s * 0.22
+    for i, (hh, col) in enumerate(zip(heights, colors)):
+        bx = x + s * 0.08 + i * s * 0.30
+        d.rectangle([bx, y + s * 0.92 - s * hh, bx + bw, y + s * 0.92],
+                    fill=col, outline=INK, width=2)
 
+def draw_quake(d, x, y, s):
+    # Seismograph zigzag over a cracked ground line.
+    pts = [(x, y + s * 0.45), (x + s * 0.18, y + s * 0.45),
+           (x + s * 0.26, y + s * 0.15), (x + s * 0.34, y + s * 0.75),
+           (x + s * 0.42, y + s * 0.30), (x + s * 0.50, y + s * 0.60),
+           (x + s * 0.58, y + s * 0.20), (x + s * 0.66, y + s * 0.70),
+           (x + s * 0.74, y + s * 0.45), (x + s, y + s * 0.45)]
+    d.line(pts, fill=RED, width=4, joint="curve")
+    d.line([(x, y + s * 0.92), (x + s * 0.42, y + s * 0.92),
+            (x + s * 0.50, y + s), (x + s * 0.58, y + s * 0.92),
+            (x + s, y + s * 0.92)], fill=INK, width=3)
 
-def pict_ballot(d, x, y, s):
-    # Ballot box with a checked slip and red-yellow stripes.
-    d.rounded_rectangle([x, y, x + s, y + s], radius=10, fill=(232, 222, 196))
-    bx, by, bw, bh = x + 26, y + 52, 68, 48
-    d.rectangle([bx, by, bx + bw, by + bh], fill=NAVY)
-    d.rectangle([bx, by, bx + bw, by + 10], fill=RED)
-    d.rectangle([bx, by + 10, bx + bw, by + 18], fill=(232, 178, 44))
-    d.rectangle([bx + 8, by + 22, bx + bw - 8, by + 26], fill=(255, 255, 255))
-    # slip sticking out of the slot
-    d.polygon([(bx + 14, by - 26), (bx + 52, by - 26), (bx + 52, by + 4),
-               (bx + 14, by + 4)], fill=(255, 255, 255),
-              outline=(120, 120, 120))
-    d.line([(bx + 20, by - 12), (bx + 28, by - 4), (bx + 44, by - 20)],
-           fill=RED, width=5)
-
-
-def pict_kremlin(d, x, y, s):
-    d.rounded_rectangle([x, y, x + s, y + s], radius=10, fill=(220, 228, 238))
-    # tower
-    d.rectangle([x + 38, y + 48, x + 82, y + 100], fill=RED)
-    for i in range(4):
-        d.rectangle([x + 38 + i * 12, y + 40, x + 46 + i * 12, y + 48],
-                    fill=RED)
-    # onion dome
-    d.ellipse([x + 44, y + 14, x + 76, y + 46], fill=GOLD)
-    d.polygon([(x + 60, y + 2), (x + 66, y + 16), (x + 54, y + 16)],
-              fill=GOLD)
-    d.line([x + 60, y + 2, x + 60, y - 4], fill=INK, width=2)
-    # wall
-    d.rectangle([x + 14, y + 78, x + 38, y + 100], fill=(120, 60, 55))
-    d.rectangle([x + 82, y + 78, x + 106, y + 100], fill=(120, 60, 55))
-    # small US flag
-    d.rectangle([x + 14, y + 16, x + 34, y + 30], fill=(255, 255, 255),
-                outline=NAVY)
-    d.rectangle([x + 14, y + 16, x + 34, y + 21], fill=RED)
-    d.rectangle([x + 14, y + 24, x + 34, y + 26], fill=RED)
-    d.rectangle([x + 14, y + 16, x + 22, y + 23], fill=NAVY)
-
-
-def pict_rings(d, x, y, s):
-    d.rounded_rectangle([x, y, x + s, y + s], radius=10, fill=(238, 226, 222))
-    d.ellipse([x + 24, y + 44, x + 68, y + 88], outline=GOLD, width=8)
-    d.ellipse([x + 52, y + 44, x + 96, y + 88], outline=(150, 108, 32),
-              width=8)
-    # small dark burst above the rings
-    starburst(d, x + 60, y + 26, 12, 5, 8, MAROON)
-
-
-def pict_school(d, x, y, s):
-    d.rounded_rectangle([x, y, x + s, y + s], radius=10, fill=(238, 230, 210))
-    # schoolhouse
-    d.rectangle([x + 22, y + 52, x + 82, y + 96], fill=(210, 190, 150))
-    d.polygon([(x + 16, y + 52), (x + 52, y + 28), (x + 88, y + 52)],
-              fill=AMBER)
-    d.rectangle([x + 46, y + 74, x + 58, y + 96], fill=(90, 60, 30))
-    d.rectangle([x + 28, y + 60, x + 38, y + 70], fill=(255, 255, 255))
-    d.rectangle([x + 66, y + 60, x + 76, y + 70], fill=(255, 255, 255))
-    # blast starburst
-    starburst(d, x + 92, y + 26, 16, 7, 10, (220, 120, 30))
-
-
-def pict_bag(d, x, y, s):
-    d.rounded_rectangle([x, y, x + s, y + s], radius=10, fill=(224, 238, 226))
-    # shopping bag
-    d.polygon([(x + 34, y + 44), (x + 86, y + 44), (x + 92, y + 98),
-               (x + 28, y + 98)], fill=GREEN)
-    d.arc([x + 44, y + 26, x + 76, y + 56], start=180, end=360,
-          fill=INK, width=5)
-    d.text((x + 60, y + 66), "$", font=font(DJVU_SANS_BOLD, 34),
+def draw_bag(d, x, y, s):
+    # Shopping bag with a dollar sign.
+    d.polygon([(x + s * 0.08, y + s * 0.30), (x + s * 0.92, y + s * 0.30),
+               (x + s * 0.82, y + s), (x + s * 0.18, y + s)],
+              fill=BLUE, outline=INK, width=3)
+    d.arc([x + s * 0.28, y - s * 0.05, x + s * 0.72, y + s * 0.55],
+          start=180, end=360, fill=INK, width=4)
+    d.text((x + s * 0.50, y + s * 0.62), "$", font=font("DejaVuSans-Bold.ttf", int(s * 0.42)),
            fill=(255, 255, 255), anchor="mm")
 
-
-def pict_cross(d, x, y, s):
-    d.rounded_rectangle([x, y, x + s, y + s], radius=10, fill=(228, 236, 238))
-    d.rectangle([x + 50, y + 26, x + 70, y + 94], fill=RED)
-    d.rectangle([x + 28, y + 48, x + 92, y + 72], fill=RED)
-    d.ellipse([x + 16, y + 16, x + 104, y + 104], outline=TEAL, width=3)
-
+ICONS = {
+    "ballot": lambda d, x, y, s: draw_ballot(d, x, y, s, RED),
+    "bubbles": draw_bubbles,
+    "rings": draw_rings,
+    "bars": draw_bars,
+    "quake": draw_quake,
+    "bag": draw_bag,
+}
 
 STORIES = [
-    ("SPAIN", "Spain's snap vote", RED, pict_ballot,
-     "Polls put the right ahead: PP ~32%, PSOE ~31%, Vox ~17%. "
-     "A PP-Vox majority would end Sanchez's eight years in office."),
-    ("UKRAINE", "US envoys meet Putin", NAVY, pict_kremlin,
-     "Kushner and Witkoff hold Ukraine peace talks in Moscow; "
-     "Europeans will join the next round, with a big prisoner swap planned."),
-    ("MYANMAR", "Airstrike hits a wedding", MAROON, pict_rings,
-     "At least 21 killed, five of them children, as the military "
-     "bombs a wedding reception in Moe Bye, Shan state."),
-    ("AFGHANISTAN", "Blast near Afghan school", AMBER, pict_school,
-     "At least 10 killed and more than 110 wounded in an explosion "
-     "near a school in Kunar province."),
-    ("ECONOMY", "Record $13.1bn Black Friday", GREEN, pict_bag,
-     "US online sales hit a record, up 11% on last year, "
-     "as shoppers hunt deals; France slips into technical recession."),
-    ("GAZA", "MSF staff killed", TEAL, pict_cross,
-     "Israeli strikes in Gaza kill two Doctors Without Borders staff; "
-     "the UN aid chief condemns the attack."),
+    {"tag": "EUROPE  •  ELECTION",
+     "head": "PP WINS SPAIN",
+     "sub": "Feijoo's People's Party takes 134 seats; with Vox, the right bloc wins a majority. Sanchez concedes.",
+     "icon": "ballot"},
+    {"tag": "MIDDLE EAST  •  POLITICS",
+     "head": "UNITY TALKS IN ISRAEL",
+     "sub": "Netanyahu offers rival Eisenkot the first turn as PM; the two meet for two hours in Tel Aviv. Deadline: 6 Dec.",
+     "icon": "bubbles"},
+    {"tag": "ASIA  •  CONFLICT",
+     "head": "WEDDING HIT BY AIRSTRIKE",
+     "sub": "At least 21 killed, five of them children, at a wedding in Moe Bye; strikes across Myanmar kill 30.",
+     "icon": "rings"},
+    {"tag": "ASIA  •  ELECTION",
+     "head": "DPP GAINS IN TAIWAN",
+     "sub": "Ruling DPP makes big gains in the local vote; KMT keeps Taipei as Chiang wins a second term.",
+     "icon": "bars"},
+    {"tag": "AMERICAS  •  DISASTER",
+     "head": "M5.0 QUAKE SHAKES L.A.",
+     "sub": "Biggest quake off Manhattan Beach since 2014; 100+ aftershocks, glass falls at LAX, no major damage.",
+     "icon": "quake"},
+    {"tag": "ECONOMY  •  SHOPPING",
+     "head": "BLACK FRIDAY: $13.1BN",
+     "sub": "Record U.S. online sales, up 11% on last year; shoppers spend $14m a minute at the peak hours.",
+     "icon": "bag"},
 ]
 
-TICKER = ("ALSO:  Taiwan local elections  •  Houthi missile over Riyadh "
-          "intercepted  •  Macy's 100th parade  •  Peru military plane "
-          "crash kills 8")
+TICKER = ("ALSO TODAY  —  Kunar: 10 killed, 110 hurt  •  "
+          "MSF: 2 aid workers killed in Gaza  •  Houthi missile at Riyadh intercepted  •  "
+          "France in recession  •  ITLOS rejects Argentina's Falklands bid  •  "
+          "Peru crash: 8 dead")
 
-
-def draw_page():
-    img = Image.new("RGB", (W, H), PAPER)
-    d = ImageDraw.Draw(img)
-    mx = 28
-
-    # --- masthead ---
-    d.text((W // 2, 30), "THE WORLD IN ONE DAY",
-           font=font(DJVU_SANS_BOLD, 21), fill=GREY, anchor="mt")
-    d.text((W // 2, 62), "29 NOVEMBER 2026",
-           font=font(DJVU_SERIF, 60), fill=INK, anchor="mt")
-    d.text((W // 2, 122), "SUNDAY  —  SIX STORIES FROM AROUND THE GLOBE",
-           font=font(DJVU_SANS, 18), fill=GREY, anchor="mt")
-    d.line([(mx, 146), (W - mx, 146)], fill=INK, width=3)
-    d.line([(mx, 152), (W - mx, 152)], fill=INK, width=1)
-
-    # --- story grid: 2 cols x 3 rows ---
-    gw, gh, gap = 478, 258, 14
-    y0 = 166
-    for i, (tag, head, color, pic, sub) in enumerate(STORIES):
-        col, row = i % 2, i // 2
-        x = mx + col * (gw + gap)
-        y = y0 + row * (gh + gap)
-        d.rounded_rectangle([x, y, x + gw, y + gh], radius=6,
-                            fill=CARD, outline=(200, 192, 172), width=2)
-        d.rectangle([x + 6, y + 6, x + gw - 6, y + 12], fill=color)
-        pic(d, x + 14, y + 26, 120)
-        # tag + headline
-        tx = x + 148
-        d.text((tx, y + 30), tag, font=font(DJVU_SANS_BOLD, 16),
-               fill=color)
-        hf, hlines = fit_lines(d, head, DJVU_SERIF, [28, 26, 24],
-                               gw - 162, 2)
-        hy = y + 52
-        for ln in hlines:
-            d.text((tx, hy), ln, font=hf, fill=INK)
-            hy += hf.size + 2
-        # sub text, full width under the icon
-        sf, slines = fit_lines(d, sub, DJVU_SANS, [19, 18, 17],
-                               gw - 28, 4)
-        sy = y + 158
-        for ln in slines:
-            d.text((x + 14, sy), ln, font=sf, fill=(45, 45, 45))
-            sy += sf.size + 5
-
-    # --- ticker ---
-    ty = 962
-    d.rectangle([mx, ty, W - mx, ty + 44], fill=NAVY)
-    tf = font(DJVU_SANS, 17)
-    tlines = wrap(d, TICKER, tf, W - 2 * mx - 24)
-    tyy = ty + 22 - (len(tlines) * 20) // 2
-    for ln in tlines:
-        d.text((W // 2, tyy), ln, font=tf, fill=(255, 255, 255),
-               anchor="ma")
-        tyy += 20
-    return img
-
+def draw_card(d, x, y, w, h, story):
+    d.rounded_rectangle([x, y, x + w, y + h], radius=6, fill=CARD,
+                        outline=LINE, width=2)
+    d.text((x + 14, y + 12), story["tag"], font=F_TAG, fill=RED)
+    head_lines = wrap(d, story["head"], F_HEAD, w - 28)
+    assert len(head_lines) <= 2, "headline too long: %r" % story["head"]
+    hy = y + 36
+    for ln in head_lines:
+        d.text((x + 14, hy), ln, font=F_HEAD, fill=INK)
+        hy += 35
+    icon_y = hy + 12
+    icon_s = 82
+    ICONS[story["icon"]](d, x + 16, icon_y, icon_s)
+    sub_lines = wrap(d, story["sub"], F_SUB, w - 28 - icon_s - 18)
+    assert len(sub_lines) <= 3, "sub too long: %r" % story["sub"]
+    sy = icon_y + 4
+    for ln in sub_lines:
+        d.text((x + 16 + icon_s + 18, sy), ln, font=F_SUB, fill=INK)
+        sy += 22
 
 def main():
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
-    os.makedirs(out_dir, exist_ok=True)
-    img = draw_page()
-    img.save(os.path.join(out_dir, "entry.png"), format="PNG")
-
+    img = Image.new("RGB", (W, H), PAPER)
+    d = ImageDraw.Draw(img)
+    # Frame.
+    d.rectangle([6, 6, W - 7, H - 7], outline=INK, width=3)
+    # Masthead.
+    d.text((W // 2, 34), "THE WORLD IN ONE DAY", font=F_MAST_SMALL,
+           fill=INK, anchor="mm")
+    d.text((W // 2, 100), "29 NOVEMBER 2026", font=F_MAST_DATE,
+           fill=RED, anchor="mm")
+    d.text((W // 2, 148), "SUNDAY  •  WORLD NEWS IN ONE PICTURE",
+           font=F_MAST_SUB, fill=INK, anchor="mm")
+    d.line([(24, 168), (W - 24, 168)], fill=INK, width=4)
+    d.line([(24, 174), (W - 24, 174)], fill=INK, width=1)
+    # Story grid: 2 columns x 3 rows.
+    gx, gy = 24, 190
+    cw, ch, gap = 476, 224, 24
+    for i, story in enumerate(STORIES):
+        cx = gx + (i % 2) * (cw + gap)
+        cy = gy + (i // 2) * (ch + gap)
+        draw_card(d, cx, cy, cw, ch, story)
+    # Ticker strip.
+    ty = gy + 3 * ch + 2 * gap + 16
+    th = 64
+    d.rectangle([24, ty, W - 24, ty + th], fill=DARK)
+    tick_lines = wrap(d, TICKER, F_TICK, W - 24 - 2 * 20)
+    assert len(tick_lines) <= 2, "ticker too long: %d lines" % len(tick_lines)
+    ly = ty + (th - len(tick_lines) * 20) // 2
+    for ln in tick_lines:
+        d.text((W // 2, ly + 10), ln, font=F_TICK, fill=(255, 255, 255),
+               anchor="ma")
+        ly += 20
+    # Footer.
+    d.text((W // 2, H - 26),
+           "All stories as reported on 29 November 2026  •  Sources: wire reports",
+           font=F_FOOT, fill=GRAY, anchor="mm")
+    img.save(OUT, format="PNG")
+    print("wrote", OUT, os.path.getsize(OUT), "bytes")
 
 if __name__ == "__main__":
     main()
